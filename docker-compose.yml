@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: horse
+      POSTGRES_PASSWORD: horse
+      POSTGRES_DB: horse_local
+    volumes:
+      - horse_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U horse -d horse_local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  python-worker:
+    build:
+      context: ./horse-analysis-worker
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./horse-analysis-worker/.env
+    environment:
+      PORT: "8000"
+      DATABASE_URL: postgresql://horse:horse@postgres:5432/horse_local
+      STORAGE_BACKEND: local
+      LOCAL_STORAGE_DIR: /data/uploads
+      # When MODEL_PROVIDER=local, point Worker at host Ollama (not container localhost)
+      # LOCAL_LLM_BASE: http://host.docker.internal:11434/v1
+    volumes:
+      - ./data/uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # Next.js 建议在宿主机运行（pnpm / scripts/dev.sh），并设置：
+  #   DATABASE_URL=postgresql://horse:horse@127.0.0.1:5432/horse_local
+  #   STORAGE_BACKEND=local
+  #   LOCAL_STORAGE_DIR=./data/uploads
+  #   PYTHON_SERVICE_URL=http://localhost:8000
+  #   INTERNAL_SERVICE_TOKEN=<与 python-worker 相同>
+  #
+  # Local VLM (host, recommended for Mac):
+  #   1) Install Ollama: https://ollama.com/download
+  #   2) bash horse-analysis-worker/scripts/setup_local_ollama.sh
+  #   3) Run Worker on host: bash horse-analysis-worker/scripts/run_local_worker.sh
+
+volumes:
+  horse_pg_data:

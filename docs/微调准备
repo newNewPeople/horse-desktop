@@ -1,0 +1,500 @@
+Golden 生产数据集 MVP 实施方案
+
+目标与范围
+
+目标： 评审员能修订 AI 分析 → 标记 Golden → 一键导出 JSONL，供后续火山方舟 SFT 使用。
+
+本次包含：
+
+
+
+
+
+数据库字段与 Drizzle Schema
+
+
+
+分析评审 API + 分析页 UI
+
+
+
+Golden 数据集导出 API + 导出页入口
+
+
+
+文档更新（[docs/ai-improvement-roadmap.md](docs/ai-improvement-roadmap.md) 勾选 MVP 项）
+
+本次不含： RAG、抽帧持久化、双人评审工作流、自动 train/val 划分（导出时可选手动参数）。
+
+
+
+现状与差距（简要）
+
+
+
+
+
+
+
+已有
+
+
+
+缺失
+
+
+
+
+
+ai_analyses 存 AI 初稿
+
+
+
+无 is_golden、无修订版字段
+
+
+
+
+
+[analyze/page.tsx](src/app/analyze/page.tsx) 只读展示
+
+
+
+无编辑/标 Golden UI
+
+
+
+
+
+[export/route.ts](src/app/api/export/route.ts) 导出业务 CSV
+
+
+
+不含 ai_analyses、无 JSONL
+
+
+
+
+
+scores.review_notes
+
+
+
+与具体 analysis_id 未绑定
+
+
+
+整体流程（完成后）
+
+flowchart LR
+    AI[AI 分析 completed] --> REV[评审员修订]
+    REV --> SAVE[PUT /api/analyze/id/review]
+    SAVE --> GOLD[POST 标记 is_golden]
+    GOLD --> EXP[GET /api/dataset/export?format=jsonl]
+    EXP --> JSONL[train.jsonl]
+    JSONL --> FT[将来: 火山方舟 SFT]
+
+
+
+第 1 步：数据库扩展（1 天）
+
+在 Supabase 的 ai_analyses 表新增字段（[schema.ts](src/storage/database/shared/schema.ts) 同步补充定义；ai_analyses 目前仅存在于 DB，代码中多处直接 .from("ai_analyses")）：
+
+
+
+
+
+
+
+字段
+
+
+
+类型
+
+
+
+说明
+
+
+
+
+
+review_status
+
+
+
+varchar
+
+
+
+pending / approved / revised（默认 pending）
+
+
+
+
+
+is_golden
+
+
+
+boolean
+
+
+
+是否纳入训练集（默认 false）
+
+
+
+
+
+golden_by
+
+
+
+varchar
+
+
+
+标 Golden 的评审员
+
+
+
+
+
+golden_at
+
+
+
+timestamptz
+
+
+
+标 Golden 时间
+
+
+
+
+
+revised_gait_analysis
+
+
+
+jsonb
+
+
+
+修订后步态（null = 沿用原 gait_analysis）
+
+
+
+
+
+revised_injury_analysis
+
+
+
+jsonb
+
+
+
+修订后伤病
+
+
+
+
+
+revised_overall_assessment
+
+
+
+jsonb
+
+
+
+修订后整体评估
+
+
+
+
+
+revised_suggestions
+
+
+
+text
+
+
+
+修订后 Markdown 建议
+
+
+
+
+
+review_notes
+
+
+
+text
+
+
+
+本条分析的评审说明
+
+可选：scores.reviewed_analysis_id varchar → 关联本次评分针对哪次分析（第 2 步后可在录像详情页传入）。
+
+交付物：
+
+
+
+
+
+src/storage/database/shared/schema.ts 新增 aiAnalyses 表定义
+
+
+
+docs/sql/001_ai_analyses_golden.sql 迁移脚本（Supabase SQL Editor 手动执行）
+
+
+
+第 2 步：评审 API（1 天）
+
+扩展 [src/app/api/analyze/[id]/route.ts](src/app/api/analyze/[id]/route.ts) 或新增路由：
+
+PUT /api/analyze/[id]/review
+
+请求体：
+
+{
+  "review_status": "revised",
+  "revised_gait_analysis": { ... },
+  "revised_injury_analysis": { ... },
+  "revised_overall_assessment": { ... },
+  "revised_suggestions": "...",
+  "review_notes": "左前步幅描述需更准确"
+}
+
+逻辑：
+
+
+
+
+
+仅 status === "completed" 可修订
+
+
+
+有任意 revised_* 时自动设 review_status = "revised"
+
+
+
+返回完整 analysis 对象
+
+POST /api/analyze/[id]/golden
+
+请求体：
+
+{ "golden_by": "张教练", "confirm": true }
+
+逻辑：
+
+
+
+
+
+仅 review_status in (approved, revised) 或「无修订但评审员确认原稿」时可标 Golden
+
+
+
+设 is_golden = true, golden_at, golden_by
+
+
+
+取消 Golden：DELETE 或 confirm: false（可选）
+
+GET /api/analyze?recording_id= 响应
+
+补充返回新字段，供前端展示 Golden 徽章与修订状态。
+
+
+
+第 3 步：分析页评审 UI（1～2 天）
+
+改造 [src/app/analyze/page.tsx](src/app/analyze/page.tsx)（status === "completed" 区块）：
+
+
+
+
+
+展示层： 若存在 revised_* 则优先展示修订版，旁注「已修订」
+
+
+
+编辑模式： 「修订报告」按钮 → 展开 Textarea（suggestions）+ JSON 编辑器或分字段表单（gait/injury/assessment）
+
+
+
+保存： 调 PUT /api/analyze/[id]/review
+
+
+
+标 Golden： 「纳入训练集」按钮 → 确认对话框 → POST .../golden
+
+
+
+状态徽章： is_golden 显示「Golden」；review_status 显示待审/已修订/已确认
+
+录像详情页 [recordings/[id]/page.tsx](src/app/recordings/[id]/page.tsx) 若有 AI 分析区块，增加跳转分析页链接（可选，降低找入口成本）。
+
+
+
+第 4 步：JSONL 导出 API（1 天）
+
+新增 [src/app/api/dataset/export/route.ts](src/app/api/dataset/export/route.ts)：
+
+GET /api/dataset/export
+
+Query 参数：
+
+
+
+
+
+
+
+参数
+
+
+
+默认
+
+
+
+说明
+
+
+
+
+
+format
+
+
+
+jsonl
+
+
+
+目前仅 jsonl
+
+
+
+
+
+golden_only
+
+
+
+true
+
+
+
+只导出 is_golden = true
+
+
+
+
+
+limit
+
+
+
+无
+
+
+
+调试用小批量
+
+每条 JSONL 逻辑：
+
+
+
+
+
+查 ai_analyses（golden）JOIN recordings JOIN horses LEFT JOIN scores
+
+
+
+user text： 复用 [prompt_builder.py](horse-analysis-worker/app/services/prompt_builder.py) 同等上下文（可在 TS 写 buildExportUserPrompt()  mirror，或 Python 脚本二次处理；MVP 建议 TS 内联简化版）
+
+
+
+assistant content： 合并 revised_* ?? 原字段，格式化为与线上 prompt 一致的 `
+
+
+``` ` 块
+4. **images：** MVP 用 `video_key` + 说明「训练时需按 FRAME_EXTRACT_COUNT 重抽帧」；JSONL 的 user content 仅 text，metadata 行附加 `video_key`、`recording_id`、`analysis_id` 供后续离线补图
+
+> 说明：完整多模态 JSONL（含 12 帧 URL）可作为 **第 4b 步增强**（Python 离线脚本读 `video_key` 生成帧 URL 后 merge）。MVP 先保证 **文本结构 + 元数据 + Golden 标签** 可导出。
+
+响应：`Content-Disposition: attachment; filename=golden_dataset_YYYY-MM-DD.jsonl`
+
+---
+
+## 第 5 步：导出页入口 + 类型（0.5 天）
+
+- `[src/app/export/page.tsx](src/app/export/page.tsx)` 增加卡片：「Golden 训练集 (JSONL)」按钮 → 调 `/api/dataset/export`
+- `[src/lib/types.ts](src/lib/types.ts)` 新增 `AiAnalysis` 接口，含评审/Golden 字段
+- 侧边栏无需新路由（复用导出页）
+
+---
+
+## 第 6 步：文档与 SOP（0.5 天）
+
+更新 `[docs/ai-improvement-roadmap.md](docs/ai-improvement-roadmap.md)`：
+
+- 新增 **「MVP 已实施」** 小节：评审流程 SOP、Golden 准入标准、JSONL 字段说明
+- 勾选行动清单中 MVP 相关项
+- 写明：**MVP JSONL 不含帧 → 微调前需离线补帧脚本**（链到后续增强）
+
+**评审 SOP（写入文档）：**
+
+1. AI 分析完成 → 评审员打开分析页
+2. 不对则修订并保存 → 标 Golden
+3. 每周从导出页下载 JSONL，检查条数与抽样质量
+4. 积累 ≥300 条后再走火山方舟 SFT（见路线图阶段 B）
+
+---
+
+## 实施顺序与时间
+
+| 步骤 | 内容 | 估时 |
+|------|------|------|
+| 1 | DB 迁移 + schema.ts | 1d |
+| 2 | review / golden API | 1d |
+| 3 | 分析页评审 UI | 1～2d |
+| 4 | JSONL export API | 1d |
+| 5 | 导出页 + types | 0.5d |
+| 6 | 文档 SOP | 0.5d |
+
+**合计约 4～5 个工作日。**
+
+---
+
+## 验收标准
+
+- [ ] 评审员可在 UI 修订 `suggestions` 及结构化字段并保存
+- [ ] 可标记/取消 Golden，`is_golden` 在 DB 可查
+- [ ] 导出 JSONL 仅含 Golden 记录，assistant 内容为修订版（有则用 revised）
+- [ ] 每条 JSONL 含 `recording_id`、`video_key`、`analysis_type` 元数据
+- [ ] 路线图文档更新，团队可按 SOP 操作
+
+---
+
+## 后续增强（不在本次 MVP）
+
+- 离线脚本：由 `video_key` 批量生成 12 帧 presigned URL，输出完整多模态 JSONL
+- `scores.reviewed_analysis_id` 强绑定
+- train/val 自动划分（按 `horse_id` 分组防泄漏）
+- RAG 向量索引（见路线图阶段 A 步骤 3）
+
