@@ -1,0 +1,50 @@
+appId: com.horse.analysis.desktop
+productName: 马队分析系统
+copyright: Copyright © Horse Analysis
+
+directories:
+  output: desktop/dist
+  buildResources: desktop/build
+
+files:
+  - desktop/main.js
+  - desktop/preload.js
+  - desktop/paths.js
+  - desktop/services/**/*
+  - package.json
+
+extraResources:
+  - from: .next/standalone
+    to: app
+  - from: drizzle
+    to: drizzle
+  - from: dist/db-migrate.js
+    to: dist/db-migrate.js
+  - from: desktop/runtime
+    to: runtime
+    filter:
+      - "**/*"
+      - "!**/.gitkeep"
+      - "!**/README.md"
+
+asar: true
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  artifactName: horse-desktop-${version}-win-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 马队分析系统
+
+portable:
+  artifactName: horse-desktop-${version}-win-portable.${ext}
