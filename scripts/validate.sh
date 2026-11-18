@@ -1,9 +1,9 @@
 #!/bin/bash
 set -Eeuo pipefail
 
-COZE_WORKSPACE_PATH="${COZE_WORKSPACE_PATH:-$(pwd)}"
+PROJECT_ROOT="${PROJECT_ROOT:-$(pwd)}"
 
-cd "${COZE_WORKSPACE_PATH}"
+cd "${PROJECT_ROOT}"
 
 echo "🔍 Running validate..."
 pnpm validate

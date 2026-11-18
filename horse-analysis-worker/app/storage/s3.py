@@ -49,7 +49,7 @@ def get_presigned_url(key: str, expires_in: int = 3600) -> str:
         return str(path)
 
     if not settings["s3_endpoint_url"] or not settings["s3_bucket_name"]:
-        raise RuntimeError("COZE_BUCKET_ENDPOINT_URL / COZE_BUCKET_NAME 未配置")
+        raise RuntimeError("S3_ENDPOINT_URL / S3_BUCKET_NAME 未配置")
 
     client = _s3_client()
     return client.generate_presigned_url(

@@ -1,9 +1,9 @@
 #!/bin/bash
 set -Eeuo pipefail
 
-COZE_WORKSPACE_PATH="${COZE_WORKSPACE_PATH:-$(pwd)}"
+PROJECT_ROOT="${PROJECT_ROOT:-$(pwd)}"
 
-cd "${COZE_WORKSPACE_PATH}"
+cd "${PROJECT_ROOT}"
 
 echo "Installing dependencies..."
 pnpm install --prefer-frozen-lockfile --prefer-offline --loglevel debug --reporter=append-only
@@ -13,5 +13,11 @@ pnpm next build
 
 echo "Bundling server with tsup..."
 pnpm tsup src/server.ts --format cjs --platform node --target node20 --outDir dist --no-splitting --no-minify
+
+echo "Bundling db-migrate for desktop packaging..."
+pnpm tsup scripts/db-migrate.ts --format cjs --platform node --target node20 --outDir dist --no-splitting --no-minify
+
+echo "Preparing Next standalone assets for desktop..."
+node desktop/scripts/prepare-pack.js || true
 
 echo "Build completed successfully!"

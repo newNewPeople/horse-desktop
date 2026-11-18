@@ -155,9 +155,14 @@ Desktop.ini
 # TypeScript
 *.tsbuildinfo
 # Misc
+.coze
 .coze-logs
 .preview
 .codegraph
+
+# Sensitive commercial / product docs (keep local only)
+docs/**/*报价*
+docs/**/*说明书*
 
 .local-bin/
 .pnpm-store/
@@ -165,4 +170,12 @@ horse-analysis-worker/.venv/
 horse-analysis-worker/.env
 data/*
 !data/.gitkeep
+
+# Desktop packaging
+desktop/dist/
+desktop/runtime/pgsql/
+desktop/runtime/worker/
+desktop/runtime/node/
+!desktop/runtime/.gitkeep
+!desktop/runtime/README.md
 

@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import OpenAI from "openai";
 import { getDb } from "@/storage/database/db";
 import { appSettings } from "@/storage/database/shared/schema";
 
@@ -12,9 +13,10 @@ export interface LLMSettings {
 
 export const PROVIDER_BASE_URLS: Record<string, string> = {
   deepseek: "https://api.deepseek.com",
-  openai: "https://api.moonshot.cn/v1",
+  openai: "https://api.openai.com/v1",
   zhipu: "https://open.bigmodel.cn/api/paas/v4",
   moonshot: "https://api.moonshot.cn/v1",
+  doubao: "https://ark.cn-beijing.volces.com/api/v3",
 };
 
 export function modelSupportsVision(provider: string, model: string): boolean {
@@ -76,19 +78,23 @@ export async function getLLMSettings(): Promise<LLMSettings> {
   };
 }
 
-export async function createLLMClient(customHeaders: Record<string, string>) {
-  const { LLMClient, Config } = await import("coze-coding-dev-sdk");
+export async function createLLMClient(): Promise<{
+  client: OpenAI;
+  settings: LLMSettings;
+}> {
   const settings = await getLLMSettings();
 
-  if (settings.apiKey) {
-    const modelBaseUrl = settings.baseUrl || PROVIDER_BASE_URLS[settings.provider] || "";
-    const config = new Config({
-      apiKey: settings.apiKey,
-      modelBaseUrl,
-    });
-    return { client: new LLMClient(config, customHeaders), settings };
+  if (!settings.apiKey) {
+    throw new Error("未配置 LLM API Key，请在设置页填写后再使用对话功能");
   }
 
-  const config = new Config();
-  return { client: new LLMClient(config, customHeaders), settings };
+  const baseURL =
+    settings.baseUrl || PROVIDER_BASE_URLS[settings.provider] || undefined;
+
+  const client = new OpenAI({
+    apiKey: settings.apiKey,
+    baseURL,
+  });
+
+  return { client, settings };
 }

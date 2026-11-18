@@ -108,7 +108,7 @@ sequenceDiagram
 | Next.js 前端 | UI、轮询、展示、评审/Golden UI | 视频分析计算 |
 | Next.js BFF (`src/app/api/analyze/`) | 创建任务、转发 Python、查库、评审/Golden/导出 | 抽帧、LLM |
 | Python Worker (`horse-analysis-worker/`) | 抽帧、LLM、写 `ai_analyses` | 页面、上传、CRUD |
-| `/api/analyze/chat` | 仍由 Next.js + 扣子 SDK 处理 | — |
+| `/api/analyze/chat` | 仍由 Next.js + OpenAI 兼容 API 处理 | — |
 
 ### 2.2 已实现链路
 
@@ -140,8 +140,8 @@ sequenceDiagram
 | `DOUBAO_API_KEY` | 火山方舟 API Key | — |
 | `DOUBAO_MODEL` | 模型接入点 | `doubao-seed-2-0-pro-260215` |
 | `FRAME_EXTRACT_COUNT` | 抽帧数量 | `12` |
-| `COZE_SUPABASE_*` | Supabase 读写 | — |
-| `COZE_BUCKET_*` | S3 存储 | — |
+| `S3_*` | 可选对象存储（`STORAGE_BACKEND=s3` 时） | — |
+| `DATABASE_URL` | Postgres 连接串 | 本地默认见 `.env.example` |
 
 ### 2.4 本地启动
 
@@ -158,7 +158,7 @@ pnpm install && pnpm dev
 # 浏览器 http://localhost:5000
 ```
 
-生产部署：扣子 `coze deploy` 仅部署 Next.js；Python Worker 需单独 Docker 部署，内网访问。
+生产部署：Next.js 与 Python Worker 分别部署；Worker 建议内网访问，共享 `INTERNAL_SERVICE_TOKEN` 与 `DATABASE_URL`。
 
 ---
 
@@ -227,7 +227,7 @@ pnpm install && pnpm dev
 | Doubao 多模态调用 | ✅ | `llm_client.py`（legacy）/ LangChain ChatOpenAI（langgraph） |
 | 三种分析类型 | ✅ | comprehensive / gait / injury |
 | 前端轮询与结果展示 | ✅ | `analyze/page.tsx` |
-| AI 对话（chat） | 🟡 | Next.js 扣子 SDK；Worker 新增 `POST /v1/tasks/chat` |
+| AI 对话（chat） | 🟡 | Next.js OpenAI 兼容 API；Worker 新增 `POST /v1/tasks/chat` |
 | 关键帧 / 运动差分抽帧 | ❌ | 均匀抽帧可能漏关键帧 |
 | 输出时间戳定位 (`findings[].timestamp_seconds`) | ❌ | schema 未扩展 |
 | Provider 抽象（Doubao/Gemini/OpenAI） | 🟡 | `app/agent/llm_providers/`，当前仅 doubao |
@@ -693,7 +693,7 @@ flowchart TB
 | 1 | AI Agent 要学什么 | Prompt、RAG、结构化输出、评测 | 固定 pipeline，非自主 Agent |
 | 2～3 | Tool 调用 / mini cursor | LLM 调外部能力 | 固定链：抽帧→LLM→写库 |
 | 15～17 | LCEL / LangChain | Chain 组装思想 | 不用 LangChain，手写 `analyzer.py` |
-| 18 | Nest + SSE 流式 | 流式接口模式 | Next.js + **轮询**；chat 在扣子 SDK |
+| 18 | Nest + SSE 流式 | 流式接口模式 | Next.js + **轮询**；chat 用 OpenAI 兼容流式 API |
 | 22 | Vercel AI SDK 流式 | 同属 Next 生态 | 分析页未用流式 SDK |
 | 26～27 | ES / 混合检索 + Rerank | 多路召回、重排 | 计划向量 RAG，不用 ES |
 | 29 | LangSmith 观测 | 评测、延迟、成本 | 文档计划落库，尚未实现 |

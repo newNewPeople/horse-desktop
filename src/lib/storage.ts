@@ -1,6 +1,13 @@
 import fs from "fs/promises";
 import path from "path";
-import { S3Storage } from "coze-coding-dev-sdk";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { Upload } from "@aws-sdk/lib-storage";
 
 export type StorageBackend = "local" | "s3";
 
@@ -38,35 +45,47 @@ function resolveLocalPath(key: string): string {
   return full;
 }
 
-let s3Instance: S3Storage | null = null;
-
-function getS3Storage(): S3Storage {
-  if (!s3Instance) {
-    s3Instance = new S3Storage({
-      endpointUrl: process.env.COZE_BUCKET_ENDPOINT_URL,
-      accessKey: "",
-      secretKey: "",
-      bucketName: process.env.COZE_BUCKET_NAME,
-      region: "cn-beijing",
-    });
+export function getS3BucketName(): string {
+  const name = process.env.S3_BUCKET_NAME || "";
+  if (!name) {
+    throw new Error("S3_BUCKET_NAME is not configured");
   }
-  return s3Instance;
+  return name;
 }
 
-/** @deprecated Prefer getFileUrl / uploadLocalFile. Kept for S3 fallback. */
-export function getStorage(): S3Storage {
-  return getS3Storage();
+let s3Client: S3Client | null = null;
+
+export function getS3Client(): S3Client {
+  if (!s3Client) {
+    const endpoint = process.env.S3_ENDPOINT_URL || undefined;
+    const region = process.env.S3_REGION || "us-east-1";
+    const accessKeyId = process.env.S3_ACCESS_KEY || "";
+    const secretAccessKey = process.env.S3_SECRET_KEY || "";
+
+    s3Client = new S3Client({
+      region,
+      endpoint,
+      forcePathStyle: Boolean(endpoint),
+      credentials:
+        accessKeyId && secretAccessKey
+          ? { accessKeyId, secretAccessKey }
+          : undefined,
+    });
+  }
+  return s3Client;
 }
 
 export async function getFileUrl(key: string, expiresIn: number = 3600): Promise<string> {
   if (getStorageBackend() === "local") {
     return localPublicUrl(key);
   }
-  const storage = getS3Storage();
-  return storage.generatePresignedUrl({
-    key,
-    expireTime: expiresIn,
-  });
+  const client = getS3Client();
+  // Cast avoids smithy type skew across @aws-sdk minor versions.
+  return getSignedUrl(
+    client as never,
+    new GetObjectCommand({ Bucket: getS3BucketName(), Key: key }),
+    { expiresIn }
+  );
 }
 
 export async function getPresignedUrl(key: string, expiresIn: number = 3600): Promise<string> {
@@ -82,13 +101,35 @@ export async function getPresignedUploadUrl(
     // Client should POST multipart to /api/upload instead
     return `/api/upload?localKey=${encodeURIComponent(key)}&contentType=${encodeURIComponent(contentType)}`;
   }
-  const storage = getS3Storage();
-  return storage.generatePresignedUrl({
-    key,
-    expireTime: expiresIn,
-    method: "PUT",
-    contentType,
-  } as Parameters<typeof storage.generatePresignedUrl>[0]);
+  const client = getS3Client();
+  return getSignedUrl(
+    client as never,
+    new PutObjectCommand({
+      Bucket: getS3BucketName(),
+      Key: key,
+      ContentType: contentType,
+    }),
+    { expiresIn }
+  );
+}
+
+export async function uploadS3File(
+  key: string,
+  buffer: Buffer,
+  contentType?: string
+): Promise<string> {
+  const client = getS3Client();
+  const upload = new Upload({
+    client,
+    params: {
+      Bucket: getS3BucketName(),
+      Key: key,
+      Body: buffer,
+      ContentType: contentType || "application/octet-stream",
+    },
+  });
+  await upload.done();
+  return key;
 }
 
 export async function uploadLocalFile(
@@ -137,8 +178,13 @@ export async function deleteStoredFile(key: string): Promise<void> {
     }
     return;
   }
-  const storage = getS3Storage();
-  await storage.deleteFile({ fileKey: key });
+  const client = getS3Client();
+  await client.send(
+    new DeleteObjectCommand({
+      Bucket: getS3BucketName(),
+      Key: key,
+    })
+  );
 }
 
 export async function readLocalFile(key: string): Promise<Buffer> {

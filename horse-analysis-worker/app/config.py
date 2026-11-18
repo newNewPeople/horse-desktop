@@ -38,13 +38,11 @@ def get_settings() -> dict[str, Any]:
         ),
         "storage_backend": os.getenv("STORAGE_BACKEND", "local").strip().lower(),
         "local_storage_dir": os.getenv("LOCAL_STORAGE_DIR", "../data/uploads"),
-        "supabase_url": os.getenv("COZE_SUPABASE_URL", ""),
-        "supabase_service_role_key": os.getenv("COZE_SUPABASE_SERVICE_ROLE_KEY", ""),
-        "s3_endpoint_url": os.getenv("COZE_BUCKET_ENDPOINT_URL", ""),
-        "s3_bucket_name": os.getenv("COZE_BUCKET_NAME", ""),
-        "s3_region": os.getenv("COZE_BUCKET_REGION", "us-east-1"),
-        "s3_access_key": os.getenv("COZE_BUCKET_ACCESS_KEY", ""),
-        "s3_secret_key": os.getenv("COZE_BUCKET_SECRET_KEY", ""),
+        "s3_endpoint_url": os.getenv("S3_ENDPOINT_URL", ""),
+        "s3_bucket_name": os.getenv("S3_BUCKET_NAME", ""),
+        "s3_region": os.getenv("S3_REGION", "us-east-1"),
+        "s3_access_key": os.getenv("S3_ACCESS_KEY", ""),
+        "s3_secret_key": os.getenv("S3_SECRET_KEY", ""),
         "doubao_api_key": os.getenv("DOUBAO_API_KEY", ""),
         "doubao_model": os.getenv(
             "DOUBAO_MODEL", "doubao-seed-2-0-pro-260215"

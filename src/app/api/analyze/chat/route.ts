@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { asc, desc, eq } from "drizzle-orm";
-import { HeaderUtils } from "coze-coding-dev-sdk";
-import type { Message } from "coze-coding-dev-sdk";
+import type OpenAI from "openai";
 import { createLLMClient } from "@/lib/llm-settings";
 import { getDb } from "@/storage/database/db";
 import { aiAnalyses, aiConversations, aiMessages } from "@/storage/database/shared/schema";
@@ -16,7 +15,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "缺少消息内容" }, { status: 400 });
     }
 
-    const customHeaders = HeaderUtils.extractForwardHeaders(request.headers);
     const db = getDb();
 
     let convId = conversation_id as string | undefined;
@@ -97,31 +95,35 @@ export async function POST(request: NextRequest) {
 
 ${contextInfo ? `\n当前上下文信息：\n${contextInfo}` : ""}`;
 
-    const llmMessages: Message[] = [{ role: "system", content: systemPrompt }];
+    const llmMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+      { role: "system", content: systemPrompt },
+    ];
 
     for (const msg of history) {
+      const role = msg.role as "system" | "user" | "assistant";
       llmMessages.push({
-        role: msg.role as "system" | "user" | "assistant",
+        role,
         content: msg.content,
       });
     }
 
-    const { client, settings: llmSettings } = await createLLMClient(customHeaders);
+    const { client, settings: llmSettings } = await createLLMClient();
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
         let fullResponse = "";
         try {
-          const llmStream = client.stream(llmMessages, {
+          const llmStream = await client.chat.completions.create({
             model: llmSettings.model,
-            thinking: llmSettings.provider === "doubao" ? "enabled" : undefined,
+            messages: llmMessages,
             temperature: llmSettings.temperature,
+            stream: true,
           });
 
           for await (const chunk of llmStream) {
-            if (chunk.content) {
-              const text = chunk.content.toString();
+            const text = chunk.choices[0]?.delta?.content;
+            if (text) {
               fullResponse += text;
               controller.enqueue(
                 encoder.encode(

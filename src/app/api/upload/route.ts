@@ -7,9 +7,12 @@ import {
 import {
   appendLocalChunk,
   completeLocalMultipart,
-  getStorage,
+  getPresignedUploadUrl,
+  getS3BucketName,
+  getS3Client,
   getStorageBackend,
   uploadLocalFile,
+  uploadS3File,
 } from "@/lib/storage";
 
 function makeKey(type: string, fileName: string): string {
@@ -44,14 +47,7 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const storage = getStorage();
-    const uploadUrl = await storage.generatePresignedUrl({
-      key,
-      expireTime: 3600,
-      method: "PUT",
-      contentType: fileType,
-    } as Parameters<typeof storage.generatePresignedUrl>[0]);
-
+    const uploadUrl = await getPresignedUploadUrl(key, fileType, 3600);
     return NextResponse.json({ uploadUrl, key });
   } catch (err) {
     const message = err instanceof Error ? err.message : "获取上传地址失败";
@@ -92,16 +88,13 @@ async function handleJsonRequest(request: NextRequest) {
         });
       }
 
-      const storage = getStorage();
-      const client = (storage as unknown as { getClient: () => unknown }).getClient();
+      const client = getS3Client();
       const command = new CreateMultipartUploadCommand({
-        Bucket: process.env.COZE_BUCKET_NAME,
+        Bucket: getS3BucketName(),
         Key: key,
         ContentType: fileType || "video/mp4",
       });
-      const result = (await (
-        client as { send: (cmd: unknown) => Promise<unknown> }
-      ).send(command)) as { UploadId?: string };
+      const result = await client.send(command);
       const uploadId = result.UploadId;
       if (!uploadId) throw new Error("Failed to get UploadId from S3");
       return NextResponse.json({ uploadId, key });
@@ -118,14 +111,13 @@ async function handleJsonRequest(request: NextRequest) {
         return NextResponse.json({ key });
       }
 
-      const storage = getStorage();
-      const client = (storage as unknown as { getClient: () => unknown }).getClient();
+      const client = getS3Client();
       const sortedParts = [...parts].sort(
         (a: { partNumber: number }, b: { partNumber: number }) =>
           a.partNumber - b.partNumber
       );
       const command = new CompleteMultipartUploadCommand({
-        Bucket: process.env.COZE_BUCKET_NAME,
+        Bucket: getS3BucketName(),
         Key: key,
         UploadId: uploadId,
         MultipartUpload: {
@@ -135,7 +127,7 @@ async function handleJsonRequest(request: NextRequest) {
           })),
         },
       });
-      await (client as { send: (cmd: unknown) => Promise<unknown> }).send(command);
+      await client.send(command);
       return NextResponse.json({ key });
     }
 
@@ -172,18 +164,15 @@ async function handleFormDataRequest(request: NextRequest) {
         });
       }
 
-      const storage = getStorage();
-      const client = (storage as unknown as { getClient: () => unknown }).getClient();
+      const client = getS3Client();
       const command = new UploadPartCommand({
-        Bucket: process.env.COZE_BUCKET_NAME,
+        Bucket: getS3BucketName(),
         Key: key,
         UploadId: uploadId,
         PartNumber: partNumber,
         Body: buffer,
       });
-      const result = (await (
-        client as { send: (cmd: unknown) => Promise<unknown> }
-      ).send(command)) as { ETag?: string };
+      const result = await client.send(command);
       if (!result.ETag) throw new Error("No ETag returned from S3");
       return NextResponse.json({ etag: result.ETag, partNumber });
     }
@@ -213,15 +202,9 @@ async function handleFormDataRequest(request: NextRequest) {
       });
     }
 
-    const storage = getStorage();
-    const result = await storage.uploadFile({
-      fileContent: buffer,
-      fileName: key,
-      contentType: fileContentType,
-    });
-    const resultKey = typeof result === "string" ? result : key;
+    await uploadS3File(key, buffer, fileContentType);
     return NextResponse.json({
-      key: resultKey,
+      key,
       fileName: file.name,
       size: file.size,
     });
