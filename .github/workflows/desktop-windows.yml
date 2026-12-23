@@ -69,8 +69,19 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
           # electron-builder may use this for GitHub releases / binary download helpers
           GH_TOKEN: ${{ github.token }}
+          DATABASE_URL: postgresql://horse:horse@127.0.0.1:5432/horse_local
+          STORAGE_BACKEND: local
+          NEXT_PUBLIC_STORAGE_BACKEND: local
         run: |
-          pnpm desktop:dist:win
+          set -o pipefail
+          if ! pnpm desktop:dist:win 2>&1 | tee desktop-build.log; then
+            echo "===== desktop-build.log (tail) ====="
+            tail -n 200 desktop-build.log || true
+            while IFS= read -r line; do
+              echo "::error::${line}"
+            done < <(tail -n 40 desktop-build.log)
+            exit 1
+          fi
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4

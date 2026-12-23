@@ -1,10 +1,16 @@
 import type { NextConfig } from 'next';
+import path from 'path';
+
+const projectRoot = path.resolve(__dirname);
 
 const nextConfig: NextConfig = {
   // Desktop / portable packaging uses standalone server output.
   output: "standalone",
-  // outputFileTracingRoot: path.resolve(__dirname, '../../'),  // Uncomment and add 'import path from "path"' if needed
-  /* config options here */
+  // Keep tracing/standalone rooted at this repo even if a parent lockfile exists.
+  outputFileTracingRoot: projectRoot,
+  turbopack: {
+    root: projectRoot,
+  },
   images: {
     remotePatterns: [
       {

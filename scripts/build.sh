@@ -5,8 +5,12 @@ PROJECT_ROOT="${PROJECT_ROOT:-$(pwd)}"
 
 cd "${PROJECT_ROOT}"
 
-echo "Installing dependencies..."
-pnpm install --prefer-frozen-lockfile --prefer-offline --loglevel debug --reporter=append-only
+if [ "${CI:-}" = "true" ] && [ -d node_modules ]; then
+  echo "Skipping dependency install in CI; workflow already ran pnpm install."
+else
+  echo "Installing dependencies..."
+  pnpm install --prefer-frozen-lockfile --prefer-offline --loglevel debug --reporter=append-only
+fi
 
 echo "Building the Next.js project..."
 pnpm next build

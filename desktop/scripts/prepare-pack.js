@@ -6,7 +6,7 @@ const fs = require("fs");
 const path = require("path");
 
 const root = path.resolve(__dirname, "../..");
-const standalone = path.join(root, ".next", "standalone");
+const standaloneDir = path.join(root, ".next", "standalone");
 const staticDir = path.join(root, ".next", "static");
 const publicDir = path.join(root, "public");
 
@@ -18,10 +18,43 @@ function copyDir(src, dest) {
   fs.cpSync(src, dest, { recursive: true });
 }
 
+function findStandaloneRoot(dir) {
+  const direct = path.join(dir, "server.js");
+  if (fs.existsSync(direct)) return dir;
+
+  const queue = [dir];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    let entries = [];
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name === "node_modules" || entry.name === ".next") continue;
+      const nextDir = path.join(current, entry.name);
+      if (fs.existsSync(path.join(nextDir, "server.js"))) {
+        return nextDir;
+      }
+      queue.push(nextDir);
+    }
+  }
+  return null;
+}
+
 function main() {
-  if (!fs.existsSync(standalone)) {
+  if (!fs.existsSync(standaloneDir)) {
     throw new Error(
       "未找到 .next/standalone。请确认 next.config 已设置 output: 'standalone' 并先执行 pnpm build。"
+    );
+  }
+
+  const standalone = findStandaloneRoot(standaloneDir);
+  if (!standalone) {
+    throw new Error(
+      `未在 ${standaloneDir} 中找到 server.js。Next standalone 输出目录异常。`
     );
   }
 
