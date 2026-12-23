@@ -20,7 +20,7 @@
 
 1. 打开仓库 GitHub → **Actions** → **Desktop Windows**
 2. **Run workflow**（选好分支）→ 等待完成（约数十分钟）
-3. 打开该次 run → **Artifacts** → 下载 `horse-desktop-<branch>-windows-x64`
+3. 成功后可在仓库 **Releases** 下载 `desktop-v0.1.0` 的 exe；也可打开该次 run → **Artifacts** → 下载 `horse-desktop-<branch>-windows-x64`
 4. 内含 NSIS 安装包与 portable 便携包，发给场馆
 
 Workflow 会自动：

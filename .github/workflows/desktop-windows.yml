@@ -14,7 +14,7 @@ on:
       - ".github/workflows/desktop-windows.yml"
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 jobs:
@@ -31,8 +31,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 9
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -84,3 +82,25 @@ jobs:
             desktop/dist/latest*.yml
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(desktop/dist/*.exe)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No .exe files found in desktop/dist"
+            exit 1
+          fi
+          tag="desktop-v0.1.0"
+          notes="Windows 安装包与便携包（NSIS + portable）。"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" "${files[@]}" \
+              --title "Windows desktop ${tag}" \
+              --notes "$notes" \
+              --target "${GITHUB_SHA}"
+          fi
