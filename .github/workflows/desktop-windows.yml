@@ -63,25 +63,54 @@ jobs:
         run: |
           powershell -ExecutionPolicy Bypass -File desktop/scripts/build-worker-windows.ps1
 
-      - name: Build Next + Electron Windows packages
+      - name: Build Next app
         shell: bash
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          # electron-builder may use this for GitHub releases / binary download helpers
-          GH_TOKEN: ${{ github.token }}
           DATABASE_URL: postgresql://horse:horse@127.0.0.1:5432/horse_local
           STORAGE_BACKEND: local
           NEXT_PUBLIC_STORAGE_BACKEND: local
         run: |
           set -o pipefail
-          if ! pnpm desktop:dist:win 2>&1 | tee desktop-build.log; then
-            echo "===== desktop-build.log (tail) ====="
+          if ! pnpm build 2>&1 | tee desktop-build.log; then
+            echo "===== pnpm build failed ====="
             tail -n 200 desktop-build.log || true
             while IFS= read -r line; do
               echo "::error::${line}"
             done < <(tail -n 40 desktop-build.log)
             exit 1
           fi
+          test -f .next/standalone/server.js
+
+      - name: Prepare Electron pack assets
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! node desktop/scripts/prepare-pack.js 2>&1 | tee desktop-prepare-pack.log; then
+            while IFS= read -r line; do
+              echo "::error::${line}"
+            done < <(tail -n 40 desktop-prepare-pack.log)
+            exit 1
+          fi
+          test -f .next/standalone/server.js
+          test -d .next/standalone/.next/static
+
+      - name: Build Electron Windows packages
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # electron-builder may use this for GitHub releases / binary download helpers
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if ! pnpm exec electron-builder --win --x64 --config desktop/electron-builder.yml 2>&1 | tee desktop-electron-builder.log; then
+            echo "===== electron-builder failed ====="
+            tail -n 200 desktop-electron-builder.log || true
+            while IFS= read -r line; do
+              echo "::error::${line}"
+            done < <(tail -n 40 desktop-electron-builder.log)
+            exit 1
+          fi
+          ls -la desktop/dist
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
