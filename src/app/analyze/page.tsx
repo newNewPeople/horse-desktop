@@ -668,7 +668,7 @@ export default function AnalyzePage() {
                             </Badge>
                           ) : null}
                           <Badge variant="outline">
-                            {REVIEW_STATUS_LABELS[selectedAnalysis.review_status] || "待评审"}
+                            {REVIEW_STATUS_LABELS[selectedAnalysis.review_status ?? "pending"] || "待评审"}
                           </Badge>
                           {(selectedAnalysis.revised_suggestions ||
                             selectedAnalysis.revised_gait_analysis) && (

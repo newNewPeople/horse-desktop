@@ -114,9 +114,6 @@ export async function GET(request: NextRequest) {
     scoresData = scoresData.filter((s) => s.recordings?.horse_id === horseId);
   }
 
-  const horses = horsesData;
-  const recordings = recordingsData;
-
   // ── CSV ──
   if (format === "csv") {
     const headers = [
@@ -126,7 +123,7 @@ export async function GET(request: NextRequest) {
       "是否需复查", "评审人", "评审备注"
     ];
 
-    const rows = buildRecordingRows(recordings || []).map((r) =>
+    const rows = buildRecordingRows(recordingsData as unknown as Record<string, unknown>[]).map((r) =>
       Object.values(r).map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
     );
 
@@ -146,12 +143,12 @@ export async function GET(request: NextRequest) {
 
     // Sheet 1: 马匹信息
     const horseHeaders = ["马匹编号", "马匹名称", "品种", "年龄", "性别", "项目类型", "训练等级", "教练", "马房", "伤病备注"];
-    const horseRows = (horses || []).map((h: Record<string, unknown>) => [
+    const horseSheetRows = (horsesData || []).map((h: Record<string, unknown>) => [
       h.horse_number, h.name, h.breed || "", h.age || "", h.gender || "",
       h.discipline || "", h.training_level || "", h.coach || "",
       h.stable || "", h.medical_notes || "",
     ]);
-    const ws1 = XLSX.utils.aoa_to_sheet([horseHeaders, ...horseRows]);
+    const ws1 = XLSX.utils.aoa_to_sheet([horseHeaders, ...horseSheetRows]);
     // Set column widths
     ws1["!cols"] = horseHeaders.map(() => ({ wch: 14 }));
     XLSX.utils.book_append_sheet(wb, ws1, "马匹信息");
@@ -162,7 +159,7 @@ export async function GET(request: NextRequest) {
       "地面类型", "地面状况", "骑手", "训练内容", "是否有异常", "是否有干预",
       "采集人", "备注",
     ];
-    const recRows = buildRecordingRows(recordings || []).map((r) => [
+    const recRows = buildRecordingRows(recordingsData as unknown as Record<string, unknown>[]).map((r) => [
       r.horseName, r.horseNumber, r.recordedAt, r.collectionType, r.isRidden,
       r.isPreTraining, r.groundType, r.groundCondition, r.rider, r.trainingContent,
       r.hasAnomaly, r.hasIntervention, r.collector, r.notes,
@@ -176,7 +173,7 @@ export async function GET(request: NextRequest) {
       "马匹名称", "马匹编号", "采集时间", "采集类型", "步态评分", "疲劳评分",
       "训练评分", "视频质量评分", "是否需复查", "评审人", "评审备注",
     ];
-    const scoreRows = (scoresData || []).map((s: Record<string, unknown>) => {
+    const scoreSheetRows = (scoresData || []).map((s) => {
       const rec = s.recordings as Record<string, unknown> | null;
       const horse = rec?.horses as Record<string, unknown> | null;
       return [
@@ -188,7 +185,7 @@ export async function GET(request: NextRequest) {
         s.reviewer || "", (s.review_notes as string || "").replace(/[\n\r]/g, " "),
       ];
     });
-    const ws3 = XLSX.utils.aoa_to_sheet([scoreHeaders, ...scoreRows]);
+    const ws3 = XLSX.utils.aoa_to_sheet([scoreHeaders, ...scoreSheetRows]);
     ws3["!cols"] = scoreHeaders.map(() => ({ wch: 14 }));
     XLSX.utils.book_append_sheet(wb, ws3, "评分数据");
 
@@ -204,22 +201,13 @@ export async function GET(request: NextRequest) {
 
   // ── PDF 简报 ──
   if (format === "pdf") {
-    const targetHorse = (horses && horses.length > 0 ? horses[0] : null) as Record<string, unknown> | null;
+    const targetHorse = (horsesData && horsesData.length > 0 ? horsesData[0] : null) as Record<string, unknown> | null;
     const horseName = targetHorse?.name as string || "全部马匹";
     const horseNumber = targetHorse?.horse_number as string || "-";
     const breed = targetHorse?.breed as string || "-";
     const age = targetHorse?.age ?? "-";
     const discipline = targetHorse?.discipline as string || "-";
-
-    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-
-    // Since jsPDF doesn't natively support Chinese fonts well,
-    // we'll use a clean English layout with Chinese content where possible
-    // For reliable Chinese PDF, we use the built-in Helvetica and accept 
-    // that CJK characters will be missing - so we create an HTML-based approach instead
-
-    // Actually, let's generate a proper HTML that can be printed to PDF via the browser
-    // This is more reliable for CJK content
+    const recordingRows = recordingsData as unknown as Record<string, unknown>[];
     const summaryHtml = `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><title>马匹数据简报</title>
 <style>
@@ -257,22 +245,22 @@ tr:nth-child(even){background:#fafbfc}
     <div class="horse-info-item"><div class="horse-info-label">品种</div><div class="horse-info-value">${breed}</div></div>
     <div class="horse-info-item"><div class="horse-info-label">年龄</div><div class="horse-info-value">${age}</div></div>
     <div class="horse-info-item"><div class="horse-info-label">项目类型</div><div class="horse-info-value">${discipline}</div></div>
-    <div class="horse-info-item"><div class="horse-info-label">总采集次数</div><div class="horse-info-value">${recordings?.length || 0}</div></div>
+    <div class="horse-info-item"><div class="horse-info-label">总采集次数</div><div class="horse-info-value">${recordingRows?.length || 0}</div></div>
   </div>
 
   <div class="stats">
-    <div class="stat-card"><div class="stat-label">总采集</div><div class="stat-value">${recordings?.length || 0}</div></div>
-    <div class="stat-card"><div class="stat-label">异常记录</div><div class="stat-value">${(recordings || []).filter((r: Record<string, unknown>) => r.has_anomaly === true).length}</div></div>
-    <div class="stat-card"><div class="stat-label">干预记录</div><div class="stat-value">${(recordings || []).filter((r: Record<string, unknown>) => r.has_intervention === true).length}</div></div>
+    <div class="stat-card"><div class="stat-label">总采集</div><div class="stat-value">${recordingRows?.length || 0}</div></div>
+    <div class="stat-card"><div class="stat-label">异常记录</div><div class="stat-value">${(recordingRows || []).filter((r: Record<string, unknown>) => r.has_anomaly === true).length}</div></div>
+    <div class="stat-card"><div class="stat-label">干预记录</div><div class="stat-value">${(recordingRows || []).filter((r: Record<string, unknown>) => r.has_intervention === true).length}</div></div>
     <div class="stat-card"><div class="stat-label">已评分</div><div class="stat-value">${(scoresData || []).length}</div></div>
   </div>
 
-  ${recordings && recordings.length > 0 ? `
+  ${recordingRows && recordingRows.length > 0 ? `
   <div class="section">
     <h2>采集记录</h2>
     <table>
       <thead><tr><th>日期</th><th>采集类型</th><th>骑乘</th><th>地面</th><th>异常</th><th>步态</th><th>疲劳</th><th>训练</th></tr></thead>
-      <tbody>${recordings.map((r: Record<string, unknown>) => {
+      <tbody>${recordingRows.map((r: Record<string, unknown>) => {
         const score = getScore(r);
         return `<tr>
           <td>${r.recorded_at ? new Date(r.recorded_at as string).toLocaleDateString("zh-CN") : "-"}</td>
@@ -293,7 +281,7 @@ tr:nth-child(even){background:#fafbfc}
     <h2>评分详情</h2>
     <table>
       <thead><tr><th>日期</th><th>步态</th><th>疲劳</th><th>训练</th><th>视频质量</th><th>需复查</th><th>评审人</th></tr></thead>
-      <tbody>${scoresData.map((s: Record<string, unknown>) => {
+      <tbody>${scoresData.map((s) => {
         const rec = s.recordings as Record<string, unknown> | null;
         return `<tr>
           <td>${rec?.recorded_at ? new Date(rec.recorded_at as string).toLocaleDateString("zh-CN") : "-"}</td>
@@ -319,7 +307,7 @@ tr:nth-child(even){background:#fafbfc}
     });
   }
 
-  return NextResponse.json({ horses, recordings });
+  return NextResponse.json({ horses: horsesData, recordings: recordingsData });
   } catch (error) {
     const message = error instanceof Error ? error.message : "服务器错误";
     return NextResponse.json({ error: message }, { status: 500 });

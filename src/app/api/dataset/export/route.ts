@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
         metadata: {
           analysis_id: analysis.id,
           recording_id: analysis.recording_id,
-          video_key: recording.video_key,
+          video_key: row.recording.video_key,
           analysis_type: analysis.analysis_type,
           is_golden: analysis.is_golden,
           golden_by: analysis.golden_by,

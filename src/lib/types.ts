@@ -10,6 +10,7 @@ export interface Horse {
   coach: string | null;
   stable: string | null;
   medical_notes: string | null;
+  custom_attributes?: Record<string, unknown> | null;
   is_active: boolean;
   created_at: string;
   updated_at: string | null;
