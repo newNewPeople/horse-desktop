@@ -75,6 +75,18 @@ if (Test-Path $OutDir) {
   Remove-Item -Recurse -Force $OutDir
 }
 Move-Item -Path $Extracted -Destination $OutDir
+
+# Desktop runtime only needs server binaries (bin/lib/share). Drop GUI/docs so
+# Next.js typecheck and electron-builder do not ingest pgAdmin sources.
+$UnusedDirs = @("pgAdmin 4", "doc", "include", "StackBuilder")
+foreach ($Name in $UnusedDirs) {
+  $UnusedPath = Join-Path $OutDir $Name
+  if (Test-Path $UnusedPath) {
+    Write-Host "Removing unused PostgreSQL component: $Name"
+    Remove-Item -Recurse -Force $UnusedPath
+  }
+}
+
 Write-Host "PostgreSQL ready at $OutDir"
 
 $WorkerDir = Join-Path $Root "desktop\runtime\worker"

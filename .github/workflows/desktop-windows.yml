@@ -11,6 +11,7 @@ on:
       - "package.json"
       - "pnpm-lock.yaml"
       - "next.config.ts"
+      - "tsconfig.json"
       - ".github/workflows/desktop-windows.yml"
 
 permissions:
@@ -74,8 +75,15 @@ jobs:
           if ! pnpm build 2>&1 | tee desktop-build.log; then
             echo "===== pnpm build failed ====="
             cat desktop-build.log || true
-            grep -E "Error|error|Failed|failed|ELIFECYCLE|Type error|warn|Warn" desktop-build.log | tail -n 40 | while IFS= read -r line; do
-              echo "::error::${line}"
+            grep -n -E "Error|error|Failed|failed|ELIFECYCLE|Type error|warn|Warn" desktop-build.log | tail -n 40 | while IFS= read -r match; do
+              echo "::error::${match}"
+              lineno="${match%%:*}"
+              if [ -n "$lineno" ] && [ "$lineno" -gt 1 ] 2>/dev/null; then
+                prev="$(sed -n "$((lineno - 1))p" desktop-build.log || true)"
+                if [ -n "$prev" ]; then
+                  echo "::error::${prev}"
+                fi
+              fi
             done
             exit 1
           fi
