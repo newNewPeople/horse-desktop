@@ -17,8 +17,10 @@ export function getStorageBackend(): StorageBackend {
 }
 
 export function getLocalStorageDir(): string {
-  const dir = process.env.LOCAL_STORAGE_DIR || "./data/uploads";
-  return path.isAbsolute(dir) ? dir : path.resolve(process.cwd(), dir);
+  const dir = process.env.LOCAL_STORAGE_DIR || path.join("data", "uploads");
+  if (path.isAbsolute(dir)) return dir;
+  // Keep Turbopack from tracing the whole repo, including Windows CI runtime files.
+  return path.join(/* turbopackIgnore: true */ process.cwd(), dir);
 }
 
 function localPublicUrl(key: string): string {

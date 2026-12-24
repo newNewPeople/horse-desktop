@@ -9,9 +9,9 @@ let pool: Pool | null = null;
 
 function loadEnvFile() {
   try {
-    const envPath = path.resolve(process.cwd(), ".env");
-    if (!fs.existsSync(envPath)) return;
-    const content = fs.readFileSync(envPath, "utf8");
+    const envPath = path.join(/* turbopackIgnore: true */ process.cwd(), ".env");
+    if (!fs.existsSync(/* turbopackIgnore: true */ envPath)) return;
+    const content = fs.readFileSync(/* turbopackIgnore: true */ envPath, "utf8");
     for (const line of content.split("\n")) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;

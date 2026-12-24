@@ -73,10 +73,10 @@ jobs:
           set -o pipefail
           if ! pnpm build 2>&1 | tee desktop-build.log; then
             echo "===== pnpm build failed ====="
-            tail -n 200 desktop-build.log || true
-            while IFS= read -r line; do
+            cat desktop-build.log || true
+            grep -E "Error|error|Failed|failed|ELIFECYCLE|Type error|warn|Warn" desktop-build.log | tail -n 40 | while IFS= read -r line; do
               echo "::error::${line}"
-            done < <(tail -n 40 desktop-build.log)
+            done
             exit 1
           fi
           test -f .next/standalone/server.js
@@ -104,13 +104,25 @@ jobs:
           set -o pipefail
           if ! pnpm exec electron-builder --win --x64 --config desktop/electron-builder.yml 2>&1 | tee desktop-electron-builder.log; then
             echo "===== electron-builder failed ====="
-            tail -n 200 desktop-electron-builder.log || true
-            while IFS= read -r line; do
+            cat desktop-electron-builder.log || true
+            grep -E "Error|error|Failed|failed|⨯" desktop-electron-builder.log | tail -n 40 | while IFS= read -r line; do
               echo "::error::${line}"
-            done < <(tail -n 40 desktop-electron-builder.log)
+            done
             exit 1
           fi
           ls -la desktop/dist
+
+      - name: Upload Windows build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: horse-desktop-windows-build-logs
+          path: |
+            desktop-build.log
+            desktop-prepare-pack.log
+            desktop-electron-builder.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4

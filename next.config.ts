@@ -11,6 +11,14 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: projectRoot,
   },
+  outputFileTracingExcludes: {
+    "*": [
+      "./desktop/runtime/**/*",
+      "./desktop/dist/**/*",
+      "./horse-analysis-worker/**/*",
+      "./data/**/*",
+    ],
+  },
   images: {
     remotePatterns: [
       {
