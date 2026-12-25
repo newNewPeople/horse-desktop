@@ -31,6 +31,23 @@ function isInitialized(paths) {
   return fs.existsSync(path.join(paths.pgDataDir, "PG_VERSION"));
 }
 
+function pgCtl(paths, args) {
+  return spawnSync(paths.pgCtl, args, {
+    encoding: "utf8",
+    windowsHide: true,
+    env: pgEnv(paths),
+  });
+}
+
+function isPostgresRunning(paths) {
+  if (!isInitialized(paths)) return false;
+  return pgCtl(paths, ["status", "-D", paths.pgDataDir]).status === 0;
+}
+
+function stopBundledPostgres(paths) {
+  pgCtl(paths, ["stop", "-D", paths.pgDataDir, "-m", "fast", "-w"]);
+}
+
 function initCluster(paths, logger) {
   logger.info("Initializing PostgreSQL data directory...");
   // Trust local connections for single-user desktop installs.
@@ -88,15 +105,19 @@ async function startPostgres(paths) {
     );
   }
 
-  const logger = createFileLogger(paths.pgLogFile);
-  if (!isInitialized(paths)) {
-    initCluster(paths, logger);
-  }
+  const logger = createFileLogger(paths.pgShellLogFile);
+  try {
+    if (!isInitialized(paths)) {
+      initCluster(paths, logger);
+    }
 
-  logger.info(`Starting PostgreSQL on port ${paths.pgPort}...`);
-  const startResult = spawnSync(
-    paths.pgCtl,
-    [
+    if (isPostgresRunning(paths)) {
+      logger.info("Stopping leftover PostgreSQL from a previous run...");
+      stopBundledPostgres(paths);
+    }
+
+    logger.info(`Starting PostgreSQL on port ${paths.pgPort}...`);
+    const startResult = pgCtl(paths, [
       "start",
       "-D",
       paths.pgDataDir,
@@ -105,30 +126,36 @@ async function startPostgres(paths) {
       "-o",
       `-p ${paths.pgPort}`,
       "-w",
-    ],
-    {
-      encoding: "utf8",
-      windowsHide: true,
-      env: pgEnv(paths),
+    ]);
+
+    if (startResult.status !== 0) {
+      const detail = (startResult.stderr || startResult.stdout || "").trim();
+      logger.info(`pg_ctl start status=${startResult.status}: ${detail}`);
+      try {
+        await waitForTcp("127.0.0.1", paths.pgPort, 5000);
+      } catch {
+        throw new Error(
+          `PostgreSQL 启动失败（exit ${startResult.status}）。\n` +
+            `数据库日志: ${paths.pgLogFile}\n` +
+            `壳子日志: ${paths.pgShellLogFile}` +
+            (detail ? `\n${detail}` : "")
+        );
+      }
+    } else {
+      await waitForTcp("127.0.0.1", paths.pgPort, 60000);
     }
-  );
 
-  // pg_ctl may return non-zero if already running; still wait for TCP.
-  if (startResult.status !== 0) {
-    logger.info(`pg_ctl start status=${startResult.status}: ${startResult.stderr || startResult.stdout}`);
+    ensureDatabase(paths, logger);
+    logger.info("PostgreSQL is ready.");
+  } catch (err) {
+    stopBundledPostgres(paths);
+    logger.close();
+    throw err;
   }
-
-  await waitForTcp("127.0.0.1", paths.pgPort, 60000);
-  ensureDatabase(paths, logger);
-  logger.info("PostgreSQL is ready.");
 
   return {
     stop() {
-      spawnSync(
-        paths.pgCtl,
-        ["stop", "-D", paths.pgDataDir, "-m", "fast", "-w"],
-        { encoding: "utf8", windowsHide: true, env: pgEnv(paths) }
-      );
+      stopBundledPostgres(paths);
       logger.close();
     },
   };

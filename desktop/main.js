@@ -15,14 +15,14 @@ const managed = [];
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
 }
-
-app.on("second-instance", () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  }
-});
 
 function showFatal(title, message) {
   dialog.showErrorBox(title, message);
@@ -133,6 +133,7 @@ async function startApp() {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(message);
+    stopAll();
     showFatal("马队桌面端启动失败", message);
     app.quit();
   }
@@ -149,20 +150,22 @@ function stopAll() {
   managed.length = 0;
 }
 
-app.whenReady().then(startApp);
+if (gotLock) {
+  app.whenReady().then(startApp);
 
-app.on("window-all-closed", () => {
-  stopAll();
-  if (process.platform !== "darwin") app.quit();
-});
+  app.on("window-all-closed", () => {
+    stopAll();
+    if (process.platform !== "darwin") app.quit();
+  });
 
-app.on("before-quit", () => {
-  stopAll();
-});
+  app.on("before-quit", () => {
+    stopAll();
+  });
 
-app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0 && managed.length > 0) {
-    const paths = resolveDesktopPaths();
-    createWindow(`http://127.0.0.1:${paths.nextPort}`);
-  }
-});
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0 && managed.length > 0) {
+      const paths = resolveDesktopPaths();
+      createWindow(`http://127.0.0.1:${paths.nextPort}`);
+    }
+  });
+}

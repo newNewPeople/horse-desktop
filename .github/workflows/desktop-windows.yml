@@ -88,6 +88,11 @@ jobs:
             exit 1
           fi
           test -f .next/standalone/server.js
+          test -f dist/db-migrate.js
+          if grep -E 'require\(["'\'']drizzle-orm|require\(["'\'']pg["'\'']\)' dist/db-migrate.js >/dev/null; then
+            echo "::error::dist/db-migrate.js still requires external drizzle-orm/pg"
+            exit 1
+          fi
 
       - name: Prepare Electron pack assets
         shell: bash

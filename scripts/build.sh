@@ -19,7 +19,11 @@ echo "Bundling server with tsup..."
 pnpm tsup src/server.ts --format cjs --platform node --target node20 --outDir dist --no-splitting --no-minify
 
 echo "Bundling db-migrate for desktop packaging..."
-pnpm tsup scripts/db-migrate.ts --format cjs --platform node --target node20 --outDir dist --no-splitting --no-minify
+pnpm tsup --config desktop/tsup.db-migrate.config.ts
+if grep -E 'require\(["'\'']drizzle-orm|require\(["'\'']pg["'\'']\)' dist/db-migrate.js >/dev/null; then
+  echo "db-migrate.js still requires external drizzle-orm/pg; bundle is incomplete."
+  exit 1
+fi
 
 echo "Preparing Next standalone assets for desktop..."
 node desktop/scripts/prepare-pack.js || true

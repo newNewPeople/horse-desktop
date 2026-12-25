@@ -49,6 +49,7 @@ function resolveDesktopPaths() {
   const pgDataDir = path.join(userData, "pgdata");
   const logsDir = path.join(userData, "logs");
   const pgLogFile = path.join(logsDir, "postgres.log");
+  const pgShellLogFile = path.join(logsDir, "postgres-shell.log");
   const nextLogFile = path.join(logsDir, "next.log");
   const workerLogFile = path.join(logsDir, "worker.log");
 
@@ -78,6 +79,7 @@ function resolveDesktopPaths() {
     pgDataDir,
     logsDir,
     pgLogFile,
+    pgShellLogFile,
     nextLogFile,
     workerLogFile,
     pgsqlHome,

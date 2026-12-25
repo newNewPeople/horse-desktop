@@ -31,7 +31,8 @@ async function main() {
     "postgresql://horse:horse@127.0.0.1:5432/horse_local";
   const pool = new Pool({ connectionString: url });
   const db = drizzle(pool);
-  const migrationsFolder = path.resolve(process.cwd(), "drizzle");
+  const migrationsFolder =
+    process.env.MIGRATIONS_FOLDER || path.resolve(process.cwd(), "drizzle");
   console.log(`Migrating ${url} from ${migrationsFolder}`);
   await migrate(db, { migrationsFolder });
 
